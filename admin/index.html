@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | Savi Hire Consultancy</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body>
+
+<div id="login" class="login-wrap hidden">
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="brand-mark">SH</div>
+    <h1>Admin Login</h1>
+    <p class="muted">Savi Hire Consultancy</p>
+    <div id="setup-note" class="note-box hidden"></div>
+    <label>Email<input id="l-email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="l-pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn btn-primary" type="submit" id="l-btn">Login</button>
+    <div id="l-err" class="error-text" role="alert"></div>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-brand"><span class="brand-mark">SH</span><span>Savi Hire<small>Admin Panel</small></span></div>
+    <nav id="side-nav" aria-label="Admin menu"></nav>
+    <div class="side-foot">
+      <a href="/" target="_blank" rel="noopener">View Website &#8599;</a>
+      <button class="link-btn" id="logout">Logout</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="menu-toggle" aria-label="Menu">&#9776;</button>
+      <input id="top-search" type="search" placeholder="Search candidates by name, email, city or skill..." aria-label="Search candidates">
+      <button class="btn btn-primary btn-sm" id="top-newjob">+ Post Job</button>
+      <span class="who" id="who"></span>
+    </header>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="/assets/admin.js" defer></script>
+</body>
+</html>
