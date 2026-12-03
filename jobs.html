@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latest Jobs | Savi Hire Consultancy</title>
+<meta name="description" content="Browse current job openings from hiring companies. Apply free through Savi Hire Consultancy.">
+<meta name="theme-color" content="#0b3d91">
+<link rel="canonical" href="https://savihire.in/jobs">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body data-page="jobs">
+<div id="site-header"></div>
+<main>
+  <div class="page-hero" style="padding-bottom:70px">
+    <div class="container">
+      <div class="crumbs"><a href="/">Home</a> / Jobs</div>
+      <h1>Latest Jobs</h1>
+      <p>Current openings from hiring companies. Applying is free.</p>
+    </div>
+  </div>
+  <section style="padding-top:0">
+    <div class="container">
+      <div class="filters">
+        <input id="f-q" type="search" placeholder="Search job title, skill or city" aria-label="Search jobs">
+        <select id="f-cat" aria-label="Category"><option value="">All categories</option></select>
+        <select id="f-loc" aria-label="Location"><option value="">All locations</option></select>
+      </div>
+      <p class="count" id="jobs-count" role="status"></p>
+      <div class="job-list" id="jobs-list"><div class="empty">Loading jobs...</div></div>
+    </div>
+  </section>
+</main>
+<div id="site-footer"></div>
+<script src="/assets/app.js" defer></script>
+</body>
+</html>
