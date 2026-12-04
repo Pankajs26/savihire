@@ -361,6 +361,7 @@
           c.city || '-',
           h('div', null, c.qualification || '-', h('small', { text: c.experience || '' })),
           c.jobs.length ? h('div', null, c.jobs.map(function (j) { return h('small', { text: '• ' + j.title }); })) : h('span', { class: 'muted', text: 'General' }),
+          c.has_resume ? h('span', { class: 'badge b-open', text: 'Resume' }) : h('span', { class: 'muted', text: '-' }),
           badge(c.status),
           h('button', { class: 'btn btn-light btn-sm', onclick: function () { candidateModal(c); }, text: 'View' })
         ];
@@ -369,25 +370,41 @@
         pageHead('Candidates', list.length + ' shown (latest 500)', [
           h('button', { class: 'btn btn-light', onclick: function () { window.location.href = '/api/admin?a=export_csv'; }, text: 'Download CSV' })]),
         h('div', { class: 'filters' }, q, st, jb, h('button', { class: 'btn btn-primary', onclick: apply, text: 'Search' })),
-        table(['Candidate', 'Contact', 'City', 'Education / Exp.', 'Applied for', 'Status', ''], rows, 'No candidates found.'));
+        table(['Candidate', 'Contact', 'City', 'Education / Exp.', 'Applied for', 'Resume', 'Status', ''], rows, 'No candidates found.'));
     });
   };
 
   function candidateModal(c) {
     function row(k, v) { return [h('dt', { text: k }), h('dd', null, v || '-')]; }
-    var resume = /^https?:\/\//i.test(c.resume_link || '') ? h('a', { href: c.resume_link, target: '_blank', rel: 'noopener noreferrer', text: 'Open resume link' }) : '-';
+    var resume = '-';
+    if (c.has_resume) resume = h('a', { href: '/api/admin?a=file&id=' + c.id + '&kind=resume', text: 'Download uploaded resume' });
+    else if (/^https?:\/\//i.test(c.resume_link || '')) resume = h('a', { href: c.resume_link, target: '_blank', rel: 'noopener noreferrer', text: 'Open resume link' });
+    var newPw = h('input', { type: 'text', placeholder: 'New password (min 8 characters)', maxlength: '100', autocomplete: 'off' });
     var status = sel(STATUS_C.map(function (x) { return [x, x]; }), c.status);
     var notes = h('textarea', { value: c.notes || '', rows: '3', maxlength: '2000', placeholder: 'Your private notes (not visible to the candidate)' });
     var body = h('div', null,
+      c.has_photo ? h('img', { class: 'cand-photo', alt: '', src: '/api/admin?a=file&id=' + c.id + '&kind=photo' }) : null,
       h('dl', { class: 'detail-grid' },
         row('Name', c.name),
+        row('Headline', c.headline), row('About', c.about),
         row('Email', h('a', { href: 'mailto:' + c.email, text: c.email })),
         row('Phone', c.phone), row('City', c.city), row('Qualification', c.qualification), row('Experience', c.experience),
-        row('Preferred role', c.preferred_role), row('Skills', c.skills), row('Expected salary', c.expected_salary),
+        row('Preferred role', c.preferred_role), row('Preferred location', c.preferred_location), row('Skills', c.skills),
+        row('Current salary', c.current_salary), row('Expected salary', c.expected_salary), row('Notice period', c.notice_period),
         row('Resume', resume), row('Message', c.message), row('Registered', fmt(c.created_at)),
+        row('Portal account', c.has_account ? 'Yes, can login' + (c.last_login ? ' (last login ' + fmt(c.last_login) + ')' : '') : 'No (old form entry, no login)'),
         row('Applied jobs', c.jobs.length ? h('div', null, c.jobs.map(function (j) { return h('div', null, j.title + ' ', badge(j.status), ' ', h('small', { text: fmtDate(j.applied_at) })); })) : 'General registration only')),
       h('label', null, 'Status', status),
       h('label', null, 'Notes', notes),
+      c.has_account ? h('label', null, 'Reset candidate password',
+        newPw,
+        h('small', { text: 'Candidate forgot the password? Set a new one here and tell them by email. They can change it after login.' }),
+        h('button', { class: 'btn btn-light btn-sm', type: 'button', style: 'margin-top:8px', text: 'Set new password', onclick: function () {
+          if (newPw.value.length < 8) { toast('Password must be at least 8 characters', true); return; }
+          call('reset_password', { body: { id: c.id, password: newPw.value } })
+            .then(function () { newPw.value = ''; toast('Password changed. Tell the candidate the new password.'); })
+            .catch(function (e) { toast(e.message, true); });
+        } })) : null,
       h('div', { class: 'form-actions' },
         h('button', { class: 'btn btn-primary', text: 'Save', onclick: function () {
           call('candidate_update', { body: { id: c.id, status: status.value, notes: notes.value } })

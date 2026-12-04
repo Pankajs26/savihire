@@ -11,6 +11,7 @@
   };
   var SITE = Object.assign({}, DEF);
   var PAGES = [];
+  var ME = null, authKnown = false;
 
   /* ---------- tiny helpers (always text, never HTML, so content is safe) ---------- */
   function h(tag, attrs) {
@@ -37,14 +38,44 @@
     return e;
   }
   function $(s, r) { return (r || document).querySelector(s); }
+  function failWith(r, d) {
+    var err = new Error((d && d.error) || 'Something went wrong.');
+    err.status = r.status;
+    if (d && d.needs) err.needs = d.needs;
+    return err;
+  }
   function api(path) {
     return fetch(path, { credentials: 'same-origin' }).then(function (r) {
-      return r.json().then(function (d) {
-        if (!r.ok) { var err = new Error(d.error || 'Error'); err.status = r.status; throw err; }
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw failWith(r, d);
         return d;
       });
     });
   }
+  function post(path, body) {
+    return fetch(path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw failWith(r, d);
+        return d;
+      });
+    });
+  }
+  var toastTimer;
+  function toast(msg, bad) {
+    var t = document.getElementById('toast');
+    if (!t) { t = h('div', { id: 'toast', class: 'toast', role: 'status' }); document.body.append(t); }
+    t.textContent = msg;
+    t.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = 'toast'; }, 3800);
+  }
+  function logout() {
+    post('/api/candidate?a=logout', {}).catch(function () {}).then(function () { location.href = '/'; });
+  }
+  function loginUrl() { return '/login?next=' + encodeURIComponent(location.pathname + location.search); }
 
   // Simple text format used in admin: blank line = new paragraph, "## " = heading, "- " = bullet.
   function rich(el, text) {
@@ -99,7 +130,13 @@
         var cur = page === it[2] || (it[2].indexOf('p:') === 0 && page === 'page' && location.pathname.replace(/\/$/, '') === it[0]);
         ul.append(h('li', null, h('a', { href: it[0], 'aria-current': cur ? 'page' : null, text: it[1] })));
       });
-      ul.append(h('li', null, h('a', { class: 'btn btn-primary btn-sm', href: '/apply', text: 'Register Free' })));
+      if (authKnown && ME) {
+        ul.append(h('li', null, h('a', { href: '/dashboard', 'aria-current': page === 'dashboard' ? 'page' : null, text: 'My Account' })));
+        ul.append(h('li', null, h('button', { class: 'nav-link-btn', type: 'button', onclick: logout, text: 'Logout' })));
+      } else {
+        if (authKnown) ul.append(h('li', null, h('a', { href: '/login', 'aria-current': page === 'login' ? 'page' : null, text: 'Login' })));
+        ul.append(h('li', null, h('a', { class: 'btn btn-primary btn-sm', href: '/register', text: 'Register Free' })));
+      }
       var btn = h('button', { class: 'menu-btn', 'aria-label': 'Open menu', 'aria-expanded': 'false', text: '☰' });
       btn.addEventListener('click', function () {
         var open = ul.classList.toggle('open');
@@ -115,7 +152,7 @@
     if (ft) {
       ft.textContent = '';
       var footer = h('footer');
-      var links = [['/', 'Home'], ['/about', 'About'], ['/jobs', 'Jobs'], ['/apply', 'Register'], ['/contact', 'Contact']];
+      var links = [['/', 'Home'], ['/about', 'About'], ['/jobs', 'Jobs'], ['/register', 'Register'], ['/login', 'Login'], ['/contact', 'Contact']];
       var more = PAGES.map(function (p) { return h('a', { href: '/p/' + p.slug, text: p.title }); });
       footer.append(h('div', { class: 'container' },
         h('div', { class: 'cols' },
@@ -152,15 +189,42 @@
         h('div', { class: 'tags' }, tags(j)),
         j.excerpt ? h('p', { class: 'ex', text: j.excerpt + (j.excerpt.length >= 220 ? '…' : '') }) : null),
       h('div', { class: 'job-actions' },
-        h('a', { class: 'btn btn-primary btn-sm', href: '/apply?job=' + j.id, text: 'Apply Now' }),
+        applyControl(j.id, 'btn-sm'),
         h('a', { class: 'btn btn-outline btn-sm', href: '/job?id=' + j.id, text: 'View Details' })));
+  }
+
+  /* Easy Apply: one click when logged in, otherwise go to login first */
+  function applyControl(jobId, size) {
+    var cls = 'btn ' + (size || 'btn-sm');
+    if (ME && ME.applied_ids && ME.applied_ids.indexOf(jobId) >= 0) {
+      return h('span', { class: cls + ' btn-done', text: 'Applied \u2713' });
+    }
+    var b = h('button', { class: cls + ' btn-primary', type: 'button', text: 'Easy Apply' });
+    b.addEventListener('click', function () { easyApply(jobId, b, cls); });
+    return b;
+  }
+  function easyApply(jobId, btn, cls) {
+    if (!ME) { location.href = loginUrl(); return; }
+    btn.disabled = true;
+    btn.textContent = 'Applying...';
+    post('/api/candidate?a=apply', { job_id: jobId }).then(function () {
+      if (ME.applied_ids.indexOf(jobId) < 0) ME.applied_ids.push(jobId);
+      btn.replaceWith(h('span', { class: cls + ' btn-done', text: 'Applied \u2713' }));
+      toast('Applied successfully. We will contact you by email if your profile matches.');
+    }).catch(function (e) {
+      btn.disabled = false;
+      btn.textContent = 'Easy Apply';
+      if (e.status === 401) { location.href = loginUrl(); return; }
+      toast(e.message, true);
+      if (e.needs === 'resume') setTimeout(function () { location.href = '/dashboard?tab=profile'; }, 1800);
+    });
   }
 
   function emptyJobs(msg) {
     return h('div', { class: 'empty' },
       h('b', { text: msg || 'No openings right now' }),
       'New jobs are added regularly. Register once and we will contact you when a suitable job comes up.',
-      h('div', { style: 'margin-top:16px' }, h('a', { class: 'btn btn-primary btn-sm', href: '/apply', text: 'Register Free' })));
+      h('div', { style: 'margin-top:16px' }, h('a', { class: 'btn btn-primary btn-sm', href: '/register', text: 'Register Free' })));
   }
 
   function initHome() {
@@ -241,52 +305,8 @@
           h('h3', { text: 'Job Overview' }),
           h('div', { class: 'tags' }, tags(j)),
           h('p', { style: 'margin:18px 0 16px;color:#5b6578;font-size:.93rem', text: 'Registration is free. We never charge candidates.' }),
-          h('a', { class: 'btn btn-primary', style: 'display:block', href: '/apply?job=' + j.id, text: 'Apply for this Job' }))));
+          applyControl(j.id, 'btn-block'))));
     }).catch(notFound);
-  }
-
-  /* ---------- apply form ---------- */
-  function initApply() {
-    var form = $('#regForm'), msg = $('#form-msg'), sel = $('#f-job'), done = $('#done');
-    var wanted = new URLSearchParams(location.search).get('job');
-    api('/api/public?r=jobs').then(function (d) {
-      d.jobs.forEach(function (j) {
-        sel.append(h('option', { value: String(j.id), text: j.title + (j.location ? ' (' + j.location + ')' : '') }));
-      });
-      if (wanted) sel.value = wanted;
-    }).catch(function () { /* general registration still works */ });
-
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      msg.className = 'msg';
-      msg.textContent = '';
-      if (!form.checkValidity()) { form.reportValidity(); return; }
-      var data = {};
-      new FormData(form).forEach(function (v, k) { data[k] = v; });
-      data.consent = form.consent.checked;
-      var btn = form.querySelector('button[type=submit]');
-      btn.disabled = true;
-      btn.textContent = 'Sending...';
-      fetch('/api/apply', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin', body: JSON.stringify(data)
-      }).then(function (r) {
-        return r.json().then(function (d) { return { ok: r.ok, d: d }; });
-      }).then(function (res) {
-        if (!res.ok) throw new Error(res.d.error || 'Something went wrong.');
-        form.style.display = 'none';
-        done.style.display = 'block';
-        $('#done-text').textContent = res.d.applied
-          ? (res.d.already ? 'You had already applied for this job. Your profile details are updated.' : 'Your application has been received. We will contact you by email if your profile matches.')
-          : 'Your profile has been saved. We will email you when a suitable job comes up.';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }).catch(function (err) {
-        msg.className = 'msg err';
-        msg.textContent = err.message === 'Failed to fetch' ? 'Network problem. Please try again.' : err.message;
-        btn.disabled = false;
-        btn.textContent = 'Submit Registration';
-      });
-    });
   }
 
   /* ---------- custom pages made in admin: /p/<slug> ---------- */
@@ -310,17 +330,30 @@
   renderChrome();
   applySettings();
 
-  api('/api/public?r=site').then(function (d) {
+  var siteP = api('/api/public?r=site').then(function (d) {
     SITE = Object.assign({}, DEF, d.settings || {});
     PAGES = d.pages || [];
-  }).catch(function () { /* keep defaults */ }).then(function () {
+  }).catch(function () { /* keep defaults */ });
+  var meP = api('/api/candidate?a=me').then(function (d) {
+    ME = d && d.loggedIn ? d : null;
+  }).catch(function () { ME = null; });
+
+  var ready = Promise.all([siteP, meP]).then(function () {
+    authKnown = true;
     renderChrome();
     applySettings();
-    if (page === 'page') initPage();
   });
 
-  if (page === 'home') initHome();
-  if (page === 'jobs') initJobs();
-  if (page === 'job') initJob();
-  if (page === 'apply') initApply();
+  // Small toolkit shared with portal.js (login, register, dashboard pages)
+  window.SH = {
+    h: h, $: $, api: api, post: post, toast: toast, rich: rich, logout: logout,
+    getMe: function () { return ME; }, setMe: function (v) { ME = v; }, ready: ready
+  };
+
+  ready.then(function () {
+    if (page === 'page') initPage();
+    if (page === 'home') initHome();
+    if (page === 'jobs') initJobs();
+    if (page === 'job') initJob();
+  });
 })();
