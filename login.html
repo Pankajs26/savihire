@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login | Savi Hire Consultancy</title>
+<meta name="description" content="Login to your Savi Hire Consultancy job seeker account to update your profile and apply to jobs.">
+<meta name="theme-color" content="#0b3d91">
+<link rel="canonical" href="https://savihire.in/login">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body data-page="login">
+<div id="site-header"></div>
+<main>
+  <div class="page-hero" style="padding-bottom:70px">
+    <div class="container">
+      <div class="crumbs"><a href="/">Home</a> / Login</div>
+      <h1>Welcome back</h1>
+      <p>Login to update your profile and apply to jobs with one click.</p>
+    </div>
+  </div>
+  <section style="padding-top:0">
+    <div class="container">
+      <div class="auth-wrap">
+        <form class="box" id="loginForm" novalidate>
+          <label for="l-id">Email or Mobile Number</label>
+          <input id="l-id" type="text" autocomplete="username" required maxlength="120" placeholder="you@example.com or 10 digit mobile">
+          <label for="l-pass">Password</label>
+          <input id="l-pass" type="password" autocomplete="current-password" required maxlength="200" placeholder="Your password">
+          <button class="btn btn-primary" type="submit">Login</button>
+          <div class="msg" id="msg" role="alert"></div>
+          <p class="note" style="margin-top:14px;color:#5b6578;font-size:.85rem">Forgot your password? Email us from your registered email and we will reset it for you.</p>
+          <p class="auth-alt">New here? <a href="/register"><b>Create a free account</b></a></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="site-footer"></div>
+<script src="/assets/app.js" defer></script>
+<script src="/assets/portal.js" defer></script>
+</body>
+</html>
