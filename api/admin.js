@@ -3,7 +3,15 @@
 
 const { query, DEFAULTS } = require('../lib/db');
 const auth = require('../lib/auth');
-const { send, qs, readBody, clean, isEmail, toInt, bad, fail, sameOrigin } = require('../lib/util');
+const { send, sendFile, qs, readBody, clean, isEmail, toInt, bad, fail, sameOrigin } = require('../lib/util');
+
+// Candidate columns the admin may see. password_hash is deliberately NOT listed.
+const CAND_COLS =
+  'c.id, c.name, c.email, c.phone, c.city, c.qualification, c.experience, c.preferred_role, c.preferred_location, c.skills, ' +
+  'c.headline, c.about, c.current_salary, c.expected_salary, c.notice_period, c.resume_link, c.message, c.status, c.notes, ' +
+  'c.created_at, c.updated_at, c.last_login, (c.password_hash IS NOT NULL) AS has_account, ' +
+  "EXISTS (SELECT 1 FROM candidate_files f WHERE f.candidate_id = c.id AND f.kind = 'resume') AS has_resume, " +
+  "EXISTS (SELECT 1 FROM candidate_files f WHERE f.candidate_id = c.id AND f.kind = 'photo') AS has_photo";
 
 const STATUS_C = ['new', 'contacted', 'shortlisted', 'placed', 'rejected'];
 const STATUS_A = ['applied', 'shortlisted', 'interview', 'placed', 'rejected'];
@@ -121,7 +129,7 @@ const ACTIONS = {
       where.push('EXISTS (SELECT 1 FROM applications x WHERE x.candidate_id = c.id AND x.job_id = $' + params.length + ')');
     }
     const sql =
-      "SELECT c.*, COALESCE(json_agg(json_build_object('id', j.id, 'title', j.title, 'status', a.status, 'applied_at', a.created_at) ORDER BY a.created_at DESC) FILTER (WHERE j.id IS NOT NULL), '[]'::json) AS jobs " +
+      'SELECT ' + CAND_COLS + ", COALESCE(json_agg(json_build_object('id', j.id, 'title', j.title, 'status', a.status, 'applied_at', a.created_at) ORDER BY a.created_at DESC) FILTER (WHERE j.id IS NOT NULL), '[]'::json) AS jobs " +
       'FROM candidates c LEFT JOIN applications a ON a.candidate_id = c.id LEFT JOIN jobs j ON j.id = a.job_id ' +
       (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') +
       'GROUP BY c.id ORDER BY c.created_at DESC LIMIT 500';
@@ -147,15 +155,35 @@ const ACTIONS = {
     return { ok: true };
   },
 
+  'GET:file': async function (b, req, q, res) {
+    const id = toInt(q.get('id'), 0);
+    const kind = q.get('kind') === 'photo' ? 'photo' : (q.get('kind') === 'resume' ? 'resume' : '');
+    if (!id || !kind) throw bad(400, 'Invalid request.');
+    const rows = await query('SELECT filename, mime, data FROM candidate_files WHERE candidate_id = $1 AND kind = $2', [id, kind]);
+    if (!rows.length) throw bad(404, 'File not found.');
+    sendFile(res, rows[0], kind === 'photo' ? 'inline' : 'attachment');
+    return null;
+  },
+
+  'POST:reset_password': async function (b) {
+    const id = toInt(b.id, 0);
+    const pw = String(b.password || '');
+    if (!id) throw bad(400, 'Invalid candidate.');
+    if (pw.length < 8 || pw.length > 100) throw bad(400, 'Password must be 8 to 100 characters.');
+    const r = await query('UPDATE candidates SET password_hash = $1, updated_at = now() WHERE id = $2 RETURNING id', [auth.hashPassword(pw), id]);
+    if (!r.length) throw bad(404, 'Candidate not found.');
+    return { ok: true };
+  },
+
   'GET:export_csv': async function (b, req, q, res) {
     const rows = await query(
-      "SELECT c.*, COALESCE(string_agg(j.title, ' | ' ORDER BY a.created_at DESC), '') AS applied_jobs " +
+      'SELECT ' + CAND_COLS + ", COALESCE(string_agg(j.title, ' | ' ORDER BY a.created_at DESC), '') AS applied_jobs " +
       'FROM candidates c LEFT JOIN applications a ON a.candidate_id = c.id LEFT JOIN jobs j ON j.id = a.job_id GROUP BY c.id ORDER BY c.created_at DESC'
     );
-    const head = ['ID', 'Name', 'Email', 'Phone', 'City', 'Qualification', 'Experience', 'Preferred Role', 'Skills', 'Expected Salary', 'Resume Link', 'Applied Jobs', 'Status', 'Notes', 'Registered At'];
+    const head = ['ID', 'Name', 'Email', 'Phone', 'City', 'Qualification', 'Experience', 'Headline', 'Preferred Role', 'Skills', 'Current Salary', 'Expected Salary', 'Notice Period', 'Resume Uploaded', 'Resume Link', 'Applied Jobs', 'Status', 'Notes', 'Registered At'];
     const lines = [head.map(csvCell).join(',')];
     rows.forEach(function (c) {
-      lines.push([c.id, c.name, c.email, c.phone, c.city, c.qualification, c.experience, c.preferred_role, c.skills, c.expected_salary, c.resume_link, c.applied_jobs, c.status, c.notes, new Date(c.created_at).toISOString()].map(csvCell).join(','));
+      lines.push([c.id, c.name, c.email, c.phone, c.city, c.qualification, c.experience, c.headline, c.preferred_role, c.skills, c.current_salary, c.expected_salary, c.notice_period, c.has_resume ? 'Yes' : 'No', c.resume_link, c.applied_jobs, c.status, c.notes, new Date(c.created_at).toISOString()].map(csvCell).join(','));
     });
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
