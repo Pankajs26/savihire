@@ -24,7 +24,7 @@ module.exports = async function handler(req, res) {
     if (!sameOrigin(req)) throw bad(403, 'Request not allowed');
 
     if (action === 'logout') {
-      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader('', 0) });
+      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(auth.ADMIN_COOKIE, '', 0) });
     }
 
     if (action === 'login') {
@@ -51,8 +51,8 @@ module.exports = async function handler(req, res) {
 
       await query("DELETE FROM rate_events WHERE kind = 'login_fail' AND ip = $1", [ip]);
       const maxAge = 8 * 60 * 60;
-      const token = auth.sign({ u: email, exp: Date.now() + maxAge * 1000 });
-      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(token, maxAge) });
+      const token = auth.sign({ u: email, exp: Date.now() + maxAge * 1000 }, 'admin');
+      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieHeader(auth.ADMIN_COOKIE, token, maxAge) });
     }
 
     throw bad(400, 'Unknown request');
